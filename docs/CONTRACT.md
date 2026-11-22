@@ -49,7 +49,7 @@ Input to `createParcel`.
 | `communeName` | `string` | one of² | Commune name (resolved within the wilaya). |
 | `productName` | `string` | one of³ | Single free-text product description. |
 | `productList` | `ProductItem[]` | one of³ | Detailed list of products. |
-| `price` | `number` | **yes** | Amount to collect from the recipient (COD), in DZD. `0` for prepaid. |
+| `price` | `number` | **yes** | Amount to collect from the recipient (COD), in DZD. `0` for prepaid. With `deliveryFeeOnRecipient: true`, the goods only: the carrier adds its fee on top. |
 | `weight` | `number` | no | Total weight in kg. |
 | `length` | `number` | no | Package length in cm. |
 | `width` | `number` | no | Package width in cm. |
@@ -59,6 +59,7 @@ Input to `createParcel`.
 | `remark` | `string` | no | Note for the delivery agent. |
 | `orderId` | `string` | no | Merchant's own order reference (stored as external ID when supported). |
 | `stockType` | `"none" \| "local" \| "warehouse"` | no | Default stock mode for products that omit `ProductItem.stockType`. Used by ZRExpress (`orderedProducts[].stockType`); ignored by other MVP carriers. SDK default when omitted: `"none"` (no catalog). |
+| `deliveryFeeOnRecipient` | `boolean` | no | `true` = the recipient pays the delivery fee **on top of** `price`, so `price` is the goods only. Used by Yalidine / GuepEx (`freeshipping: false`); ignored by other carriers. Omitted / `false` / `null`: Yalidine / GuepEx get `freeshipping: true`, so the fee is charged to the merchant and `price` is all the recipient pays. |
 
 ¹ Exactly one of `wilayaId` / `wilayaName` is required.
 ² Exactly one of `communeId` / `communeName` is required.
@@ -299,6 +300,18 @@ export interface ShippingProvider {
 ```php
 namespace DzDelivery\Contracts;
 
+use DzDelivery\Models\FeeQuery;
+use DzDelivery\Models\FeeQuote;
+use DzDelivery\Models\HealthCheckResult;
+use DzDelivery\Models\Location;
+use DzDelivery\Models\Parcel;
+use DzDelivery\Models\ParcelInput;
+use DzDelivery\Models\ParcelListPage;
+use DzDelivery\Models\ParcelListQuery;
+use DzDelivery\Models\StopDesk;
+use DzDelivery\Models\StopDeskQuery;
+use DzDelivery\Models\TrackResult;
+
 interface ShippingProviderInterface
 {
     public function getName(): string;
@@ -358,7 +371,7 @@ Provider-specific credentials:
 | Provider | Config keys | Env vars (`.env.example`) |
 |----------|-------------|---------------------------|
 | `zrexpress` | `apiKey`, `tenant` | `ZREXPRESS_API_KEY`, `ZREXPRESS_TENANT` |
-| `yalidine` | `apiId`, `apiToken` | `YALIDINE_API_ID`, `YALIDINE_API_TOKEN` |
+| `yalidine` | `apiId`, `apiToken`, `fromWilayaId` or `fromWilayaName` (origin: required by `createParcel`; `getFees` uses it unless the query sets `fromWilayaId`) | `YALIDINE_API_ID`, `YALIDINE_API_TOKEN`, `YALIDINE_FROM_WILAYA_ID` |
 | `maystro` | `apiToken` | `MAYSTRO_API_TOKEN` |
 | `ecotrack` | `token`, `courier` or `baseUrl` (https) | `ECOTRACK_TOKEN`, `ECOTRACK_COURIER` / `ECOTRACK_BASE_URL` |
 | `noest` | `apiToken`, `userGuid`, `autoValidate?` | `NOEST_API_TOKEN`, `NOEST_USER_GUID` |
@@ -366,7 +379,7 @@ Provider-specific credentials:
 | `mdm` | `apiKey`, `storeId` (required by `createParcel`) | `MDM_API_KEY`, `MDM_STORE_ID` |
 | `elogistia` | `apiKey`, `email?` | `ELOGISTIA_API_KEY` |
 
-A `baseUrl` override must be an `https:` URL (credentials travel in headers); anything else throws `VALIDATION_ERROR`.
+Use an `https:` `baseUrl`: credentials travel in headers (in the query string for Elogistia). The `ecotrack`, `noest`, `ecom`, `mdm` and `elogistia` clients reject any other URL with `VALIDATION_ERROR`.
 
 ---
 
